@@ -1,0 +1,1498 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// DATABASE-FIRST SQL SERVER SCHEMA (IDSYS_USJ_QA @ 10.200.200.135)
+// Run `npx prisma db pull` once QA SQL credentials are set in `.env`.
+// NEVER run destructive `prisma migrate` against existing legacy tables.
+// ============================================================================
+
+model User {
+  id           String    @id @default(cuid())
+  username     String    @unique @db.VarChar(100)
+  passwordHash String?   @map("Password") @db.VarChar(255)
+  fullName     String    @db.NVarChar(150)
+  email        String?   @db.VarChar(150)
+  useAd        Boolean   @default(false) @map("Use_AD")
+  adDomain     String?   @map("ADDomain") @db.VarChar(100)
+  isAdmin      Boolean   @default(false) @map("IsAdmin")
+  isSpv        Boolean   @default(false) @map("IsSPV")
+  isActive     Boolean   @default(true)
+  locale       String    @default("en") @db.VarChar(10)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  groupAssignments GroupAssignment[]
+  loginLogs        LoginLog[]
+  filterTemplates  ReportFilterTemplate[]
+
+  @@index([isDeleted, isActive])
+  @@map("Users")
+}
+
+model Group {
+  id   String @id @default(cuid())
+  code String @unique @db.VarChar(50)
+  name String @db.NVarChar(120)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  assignments       GroupAssignment[]
+  groupTCodes       GroupTCode[]
+  reportPermissions GroupReportPermission[]
+
+  @@map("Groups")
+}
+
+model GroupAssignment {
+  id          String @id @default(cuid())
+  userId      String
+  groupId     String
+  companyCode String @map("Coy") @db.VarChar(10)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  group Group @relation(fields: [groupId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, groupId, companyCode])
+  @@index([userId, companyCode])
+  @@map("GroupAssignments")
+}
+
+model TCode {
+  id         String  @id @default(cuid())
+  tcodeName  String  @unique @map("TCodeName") @db.VarChar(50)
+  module     String  @db.VarChar(60)
+  titleEn    String  @db.NVarChar(150)
+  titleId    String  @db.NVarChar(150)
+  legacyLink String? @map("Link") @db.VarChar(255)
+  routePath  String  @db.VarChar(255)
+  parentId   String? @map("Parent") @db.VarChar(50)
+  ordinal    Int     @default(0) @map("Ordinal")
+  isWeb      Boolean @default(true) @map("IsWeb")
+  isActive   Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  groupTCodes GroupTCode[]
+  customRoles CustomRole[]
+
+  @@index([module, ordinal])
+  @@map("TCodes")
+}
+
+model GroupTCode {
+  id        String  @id @default(cuid())
+  groupId   String
+  tcodeId   String
+  activity  String  @default("V") @map("Activity") @db.VarChar(10) // V, A, E, D, P
+  canView   Boolean @default(true)
+  canAdd    Boolean @default(false)
+  canEdit   Boolean @default(false)
+  canDelete Boolean @default(false)
+  canPrint  Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  tcode TCode @relation(fields: [tcodeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([groupId, tcodeId])
+  @@map("GroupTCodes")
+}
+
+model Role {
+  id          String  @id @default(cuid())
+  code        String  @unique @db.VarChar(60)
+  name        String  @db.NVarChar(150)
+  description String? @db.NVarChar(255)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  settings RoleSetting[]
+
+  @@map("Roles")
+}
+
+model RoleSetting {
+  id         String @id @default(cuid())
+  roleId     String
+  targetType String @map("RoleAs") @db.VarChar(10) // USER | GROUP (or U | G)
+  targetId   String @db.VarChar(64)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([roleId, targetType, targetId])
+  @@index([targetType, targetId])
+  @@map("RolesSetting")
+}
+
+model CustomRole {
+  id             String @id @default(cuid())
+  companyCode    String @map("COY") @db.VarChar(10)
+  tcodeId        String
+  targetType     String @db.VarChar(10) // USER | GROUP
+  targetId       String @db.VarChar(64)
+  dimensionType  String @db.VarChar(30) // PLANT | BA | REPORT_ACC | REPORT_MT | REPORT_OTHER | MVT | PURCH_ORG | LOCATION | SLOC
+  dimensionValue String @db.VarChar(80)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  tcode TCode @relation(fields: [tcodeId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([companyCode, tcodeId, targetType, targetId])
+  @@map("Custome_Role")
+}
+
+model LoginLog {
+  id        String  @id @default(cuid())
+  userId    String?
+  username  String  @db.VarChar(100)
+  eventType String  @db.VarChar(30) // LOGIN | LOGOUT | PAGE_HIT | FAILED_LOGIN
+  tcodeName String? @db.VarChar(50)
+  ipAddress String? @db.VarChar(64)
+  userAgent String? @db.NVarChar(255)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([username, createdAt])
+  @@map("Login_logs")
+}
+
+// ============================================================================
+// SYSTEM CONTROLS, RUNNING NUMBERS & CORE MASTER DATA
+// ============================================================================
+
+model SystemSetting {
+  id          String  @id @default(cuid())
+  key         String  @db.VarChar(100)
+  companyCode String  @default("*") @map("Coy") @db.VarChar(10)
+  value       String  @db.NVarChar(Max)
+  isSecret    Boolean @default(false)
+  description String? @db.NVarChar(255)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([key, companyCode])
+  @@map("Setting")
+}
+
+model RunningNumber {
+  id             String @id @default(cuid())
+  companyCode    String @map("Coy") @db.VarChar(10)
+  docType        String @db.VarChar(40)
+  resetScope     String @default("MONTHLY") @db.VarChar(20) // GLOBAL | YEARLY | MONTHLY
+  periodKey      String @db.VarChar(20)
+  prefixTemplate String @db.VarChar(100)
+  alphaPrefix    String @default("") @db.VarChar(10)
+  lastSequence   Int    @default(0)
+  digits         Int    @default(5)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, docType, periodKey])
+  @@map("RunningNumber")
+}
+
+model ClosingModule {
+  id           String   @id @default(cuid())
+  companyCode  String   @map("Coy") @db.VarChar(10)
+  businessArea String   @default("*") @map("BA") @db.VarChar(20)
+  moduleType   String   @db.VarChar(20) // INV | MNT | TRADE | NONTRADE | VATIN | VATOUT | TB
+  openFrom     DateTime
+  openTo       DateTime
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, businessArea, moduleType])
+  @@map("ClosingModul")
+}
+
+model ClosingTaxModule {
+  id           String   @id @default(cuid())
+  companyCode  String   @map("Coy") @db.VarChar(10)
+  taxDirection String   @db.VarChar(10) // IN | OUT
+  openFrom     DateTime
+  openTo       DateTime
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, taxDirection])
+  @@map("ClosingTaxModul")
+}
+
+model FreezeStockSet {
+  id            String   @id @default(cuid())
+  companyCode   String   @map("Coy") @db.VarChar(10)
+  versionNo     Int      @default(1)
+  effectiveFrom DateTime
+  effectiveTo   DateTime
+  isGlobal      Boolean  @default(false)
+  businessArea  String?  @db.VarChar(20)
+  plantCode     String?  @db.VarChar(20)
+  slocCode      String?  @db.VarChar(20)
+  materialCode  String?  @db.VarChar(60)
+  isActive      Boolean  @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, isActive])
+  @@map("FSSet")
+}
+
+model GlSetting {
+  id            String  @id @default(cuid())
+  companyCode   String  @map("Coy") @db.VarChar(10)
+  category      String  @db.VarChar(20)
+  settingKey    String  @db.VarChar(80)
+  glAccountCode String  @db.VarChar(30)
+  description   String? @db.NVarChar(255)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, settingKey])
+  @@map("GLSet")
+}
+
+model BsplSet {
+  id                 String  @id @default(cuid())
+  companyCode        String  @map("Coy") @db.VarChar(10)
+  reportType         String  @db.VarChar(20)
+  lineNo             Int
+  lineCode           String  @db.VarChar(30)
+  label              String  @db.NVarChar(150)
+  lineType           String  @db.VarChar(20)
+  glFrom             String? @db.VarChar(30)
+  glTo               String? @db.VarChar(30)
+  formulaExpr        String? @db.NVarChar(500)
+  businessAreaFilter String? @db.VarChar(30)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, reportType, lineCode])
+  @@index([companyCode, reportType, lineNo])
+  @@map("BSPLSet")
+}
+
+model Company {
+  id            String  @id @default(cuid())
+  code          String  @unique @map("Coy") @db.VarChar(10)
+  name          String  @db.NVarChar(150)
+  localCurrency String  @default("IDR") @db.VarChar(10)
+  groupCurrency String  @default("USD") @db.VarChar(10)
+  npwp          String? @db.VarChar(30)
+  nitku         String? @db.VarChar(30)
+  address       String? @db.NVarChar(255)
+  logoKey       String? @db.VarChar(255)
+  isActive      Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@map("_Company")
+}
+
+model BusinessArea {
+  id          String  @id @default(cuid())
+  companyCode String  @map("Coy") @db.VarChar(10)
+  code        String  @db.VarChar(20)
+  name        String  @db.NVarChar(150)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("_BA")
+}
+
+model Plant {
+  id           String  @id @default(cuid())
+  companyCode  String  @map("Coy") @db.VarChar(10)
+  businessArea String  @db.VarChar(20)
+  code         String  @db.VarChar(20)
+  name         String  @db.NVarChar(150)
+  isActive     Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("_Plant")
+}
+
+model StorageLocation {
+  id          String  @id @default(cuid())
+  companyCode String  @map("Coy") @db.VarChar(10)
+  plantCode   String  @db.VarChar(20)
+  code        String  @db.VarChar(20)
+  name        String  @db.NVarChar(150)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, plantCode, code])
+  @@map("_StorageLocation")
+}
+
+model GlAccount {
+  id          String  @id @default(cuid())
+  companyCode String  @map("Coy") @db.VarChar(10)
+  code        String  @db.VarChar(30)
+  name        String  @db.NVarChar(150)
+  accountType String  @db.VarChar(20)
+  level       Int     @default(5)
+  parentCode  String? @db.VarChar(30)
+  includeRe   Boolean @default(false)
+  isBank      Boolean @default(false)
+  bankCode    String? @db.VarChar(30)
+  isBlocked   Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("GL_Account")
+}
+
+model CostCenter {
+  id             String  @id @default(cuid())
+  companyCode    String  @map("Coy") @db.VarChar(10)
+  code           String  @db.VarChar(30)
+  name           String  @db.NVarChar(150)
+  businessArea   String? @db.VarChar(20)
+  functionalArea String? @db.VarChar(20)
+  isBlocked      Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("Cost_Center")
+}
+
+model OverheadSplit {
+  id             String  @id @default(cuid())
+  companyCode    String  @map("Coy") @db.VarChar(10)
+  fiscalYear     Int
+  fiscalPeriod   Int
+  costCenterCode String  @db.VarChar(30)
+  businessArea   String  @db.VarChar(20)
+  percentage     Decimal @db.Decimal(8, 4)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, fiscalYear, fiscalPeriod])
+  @@map("BiayaGen")
+}
+
+model CurrencyRate {
+  id           String   @id @default(cuid())
+  companyCode  String   @map("Coy") @db.VarChar(10)
+  fromCurrency String   @db.VarChar(10)
+  toCurrency   String   @default("IDR") @db.VarChar(10)
+  rateType     String   @db.VarChar(5) // D | A | K | C
+  rateDate     DateTime
+  rate         Decimal  @db.Decimal(18, 8)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, fromCurrency, toCurrency, rateType, rateDate])
+  @@map("Currency_Rate")
+}
+
+model Vendor {
+  id          String  @id @default(cuid())
+  companyCode String  @map("Coy") @db.VarChar(10)
+  code        String  @db.VarChar(40)
+  name        String  @db.NVarChar(180)
+  partnerType String  @default("BOTH") @db.VarChar(20)
+  npwp        String? @db.VarChar(30)
+  nitku       String? @db.VarChar(30)
+  countryRef  String  @default("IDN") @db.VarChar(10)
+  address     String? @db.NVarChar(255)
+  email       String? @db.VarChar(150)
+  bankName    String? @db.NVarChar(120)
+  bankAccount String? @db.VarChar(60)
+  creditLimit Decimal @default(0) @db.Decimal(22, 4)
+  taxFacility String? @db.VarChar(20)
+  facilityNo  String? @db.VarChar(80)
+  specialGl   String? @db.VarChar(30)
+  isBlocked   Boolean @default(false)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("Vendor_Code")
+}
+
+model Material {
+  id             String  @id @default(cuid())
+  companyCode    String  @map("Coy") @db.VarChar(10)
+  code           String  @db.VarChar(60)
+  name           String  @db.NVarChar(180)
+  materialType   String  @default("TRADE") @db.VarChar(20)
+  materialGroup  String? @db.VarChar(40)
+  valuationClass String? @db.VarChar(40)
+  baseUnit       String  @default("KG") @db.VarChar(20)
+  unitRef        String  @default("UM.0003") @db.VarChar(20)
+  kodeBarang     String? @db.VarChar(30)
+  standardPrice  Decimal @default(0) @db.Decimal(22, 4)
+  limitPrice     Decimal @default(0) @db.Decimal(22, 4)
+  isDeathStock   Boolean @default(false)
+  isActive       Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("Material_Code")
+}
+
+// ============================================================================
+// PHASE 2: RELEASE ENGINE & CORE ACCOUNTING (SQL SERVER COMPATIBLE)
+// ============================================================================
+
+model ReleaseMatrix {
+  id            String  @id @default(cuid())
+  companyCode   String  @map("Coy") @db.VarChar(10)
+  docType       String  @db.VarChar(30)
+  purchasingOrg String  @default("*") @db.VarChar(30)
+  materialGroup String  @default("*") @db.VarChar(30)
+  approvalType  String  @default("HIERARCHY") @db.VarChar(20) // HIERARCHY | AND | OR
+  levelsJson    String  @db.NVarChar(Max)
+  isActive      Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, docType])
+  @@map("Release_Matrix")
+}
+
+model ReleaseDoc {
+  id           String  @id @default(cuid())
+  companyCode  String  @map("Coy") @db.VarChar(10)
+  docType      String  @db.VarChar(30)
+  docId        String  @db.VarChar(64)
+  docNo        String  @db.VarChar(80)
+  revision     Int     @default(1)
+  isActive     Boolean @default(true)
+  status       String  @default("HOLD") @db.VarChar(20) // HOLD | APPROVED | REJECTED
+  currentLevel Int     @default(1)
+  usdAmount    Decimal @default(0) @db.Decimal(22, 4)
+  summaryText  String? @db.NVarChar(500)
+  stepsJson    String  @default("[]") @db.NVarChar(Max)
+  consumedJtis String  @default("[]") @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, status, isActive])
+  @@index([docType, docId, revision])
+  @@map("Release_Doc")
+}
+
+model JournalEntry {
+  id                String    @id @default(cuid())
+  companyCode       String    @map("Coy") @db.VarChar(10)
+  docNo             String    @db.VarChar(80)
+  docType           String    @db.VarChar(20)
+  postingDate       DateTime
+  fiscalYear        Int
+  fiscalPeriod      Int
+  currencyCode      String    @default("IDR") @db.VarChar(10)
+  localCurrencyCode String    @default("IDR") @db.VarChar(10)
+  groupCurrencyCode String    @default("USD") @db.VarChar(10)
+  fxRateLocal       Decimal   @default(1) @db.Decimal(18, 8)
+  fxRateGroup       Decimal   @default(1) @db.Decimal(18, 8)
+  referenceNo       String?   @db.VarChar(80)
+  description       String    @db.NVarChar(500)
+  status            String    @default("POSTED") @db.VarChar(20) // DRAFT | POSTED | REVERSED
+  reversedAt        DateTime?
+  reversedBy        String?   @db.VarChar(60)
+  reversalEntryId   String?   @db.VarChar(64)
+  sourceModule      String?   @db.VarChar(40)
+  sourceDocId       String?   @db.VarChar(64)
+  idempotencyKey    String?   @unique @db.VarChar(120)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  lines JournalLine[]
+
+  @@unique([companyCode, docNo])
+  @@index([companyCode, fiscalYear, fiscalPeriod])
+  @@map("Journal")
+}
+
+model JournalLine {
+  id                 String    @id @default(cuid())
+  journalEntryId     String
+  lineNo             Int
+  glAccountCode      String    @db.VarChar(30)
+  businessArea       String?   @db.VarChar(20)
+  plantCode          String?   @db.VarChar(20)
+  costCenterCode     String?   @db.VarChar(30)
+  functionalAreaCode String?   @db.VarChar(20)
+  internalOrderCode  String?   @db.VarChar(40)
+  vendorCode         String?   @db.VarChar(40)
+  specialGlCode      String?   @db.VarChar(20)
+  assetId            String?   @db.VarChar(64)
+  materialCode       String?   @db.VarChar(60)
+  debitDoc           Decimal   @default(0) @db.Decimal(22, 4)
+  creditDoc          Decimal   @default(0) @db.Decimal(22, 4)
+  debitLocal         Decimal   @default(0) @db.Decimal(22, 4)
+  creditLocal        Decimal   @default(0) @db.Decimal(22, 4)
+  debitGroup         Decimal   @default(0) @db.Decimal(22, 4)
+  creditGroup        Decimal   @default(0) @db.Decimal(22, 4)
+  isCleared          Boolean   @default(false)
+  clearingId         String?   @db.VarChar(64)
+  dueDate            DateTime?
+  lineText           String?   @db.NVarChar(255)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([glAccountCode, isCleared])
+  @@index([vendorCode, isCleared])
+  @@map("Journal_Detail")
+}
+
+model GlAccountBalance {
+  id             String  @id @default(cuid())
+  companyCode    String  @map("Coy") @db.VarChar(10)
+  fiscalYear     Int
+  fiscalPeriod   Int
+  glAccountCode  String  @db.VarChar(30)
+  businessArea   String  @default("*") @db.VarChar(20)
+  openingBalance Decimal @default(0) @db.Decimal(22, 4)
+  debitTotal     Decimal @default(0) @db.Decimal(22, 4)
+  creditTotal    Decimal @default(0) @db.Decimal(22, 4)
+  closingBalance Decimal @default(0) @db.Decimal(22, 4)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, fiscalYear, fiscalPeriod, glAccountCode, businessArea])
+  @@map("GL_Account_Balance")
+}
+
+model Clearing {
+  id                 String   @id @default(cuid())
+  companyCode        String   @map("Coy") @db.VarChar(10)
+  docNo              String   @db.VarChar(80)
+  clearingDate       DateTime
+  currencyCode       String   @db.VarChar(10)
+  journalEntryId     String?  @db.VarChar(64)
+  realizedFxGainLoss Decimal  @default(0) @db.Decimal(22, 4)
+  writeOffAmount     Decimal  @default(0) @db.Decimal(22, 4)
+  writeOffGlCode     String?  @db.VarChar(30)
+  itemsJson          String   @default("[]") @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, docNo])
+  @@map("Clearing")
+}
+
+// ============================================================================
+// PHASE 3: INDONESIAN TAX & DJP CORETAX SUITE
+// ============================================================================
+
+model VatRate {
+  id               String    @id @default(cuid())
+  code             String    @unique @db.VarChar(40)
+  effectiveFrom    DateTime
+  effectiveTo      DateTime?
+  dppNumerator     Int       @default(11)
+  dppDenominator   Int       @default(12)
+  vatPercent       Decimal   @default(12) @db.Decimal(8, 4)
+  effectivePercent Decimal   @default(11) @db.Decimal(8, 4)
+  useOtherTaxBase  Boolean   @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@map("VAT_Rate")
+}
+
+model KppCompany {
+  id            String  @id @default(cuid())
+  companyCode   String  @map("Coy") @db.VarChar(10)
+  kppCode       String  @db.VarChar(20)
+  kppName       String  @db.NVarChar(150)
+  branchNitku   String  @db.VarChar(30)
+  isCoretaxMode Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, kppCode])
+  @@map("KPP_Company")
+}
+
+model RunningNumberTax {
+  id            String   @id @default(cuid())
+  companyCode   String   @map("Coy") @db.VarChar(10)
+  kppCode       String   @db.VarChar(20)
+  prefixCode    String   @db.VarChar(30)
+  rangeStart    BigInt
+  rangeEnd      BigInt
+  currentNumber BigInt
+  validFrom     DateTime
+  validTo       DateTime
+  isCoretaxMode Boolean  @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, kppCode])
+  @@map("RunningNumber_Tax")
+}
+
+model TaxIncomeType {
+  id            String  @id @default(cuid())
+  code          String  @unique @db.VarChar(30)
+  name          String  @db.NVarChar(150)
+  pphCategory   String  @db.VarChar(30)
+  rateNpwp      Decimal @db.Decimal(8, 4)
+  rateNonNpwp   Decimal @db.Decimal(8, 4)
+  isProgressive Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@map("Tax_Income_Type")
+}
+
+model TaxInvoice {
+  id              String   @id @default(cuid())
+  companyCode     String   @map("Coy") @db.VarChar(10)
+  kppCode         String   @db.VarChar(20)
+  direction       String   @db.VarChar(10)
+  docCode         String   @default("FR") @db.VarChar(10)
+  trxCode         String   @default("04") @db.VarChar(10)
+  revisionCode    Int      @default(0)
+  fakturNumber    String   @db.VarChar(40)
+  last13Digits    String   @db.VarChar(20)
+  taxDate         DateTime
+  taxPeriodYear   Int
+  taxPeriodMonth  Int
+  vendorCode      String   @db.VarChar(40)
+  buyerNpwp       String   @db.VarChar(30)
+  buyerNitku      String?  @db.VarChar(30)
+  currencyCode    String   @default("IDR") @db.VarChar(10)
+  kmkRate         Decimal  @default(1) @db.Decimal(18, 8)
+  taxBaseIdr      Decimal  @db.Decimal(22, 4)
+  dpDeductionIdr  Decimal  @default(0) @db.Decimal(22, 4)
+  otherTaxBaseIdr Decimal  @db.Decimal(22, 4)
+  vatIdr          Decimal  @db.Decimal(22, 4)
+  isBumnCollected Boolean  @default(false)
+  isUnimposedVat  Boolean  @default(false)
+  isLocked        Boolean  @default(false)
+  status          String   @default("ACTIVE") @db.VarChar(20)
+  linesJson       String?  @db.NVarChar(Max)
+  sourceInvoiceId String?  @db.VarChar(64)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, direction, taxPeriodYear, taxPeriodMonth])
+  @@index([last13Digits])
+  @@map("Tax")
+}
+
+model TaxWithholding {
+  id                String   @id @default(cuid())
+  companyCode       String   @map("Coy") @db.VarChar(10)
+  kppCode           String   @db.VarChar(20)
+  bupotNumber       String   @db.VarChar(60)
+  pphCategory       String   @db.VarChar(30)
+  taxObjectCode     String   @db.VarChar(30)
+  taxDate           DateTime
+  fiscalYear        Int
+  fiscalPeriod      Int
+  vendorCode        String   @db.VarChar(40)
+  vendorNpwp        String   @db.VarChar(30)
+  vendorNitku       String?  @db.VarChar(30)
+  facilityType      String   @default("NONE") @db.VarChar(20)
+  facilityNo        String?  @db.VarChar(60)
+  sourceType        String   @default("PAYMENT") @db.VarChar(20)
+  sourceDocId       String?  @db.VarChar(64)
+  currencyCode      String   @default("IDR") @db.VarChar(10)
+  kmkRate           Decimal  @default(1) @db.Decimal(18, 8)
+  grossAmountIdr    Decimal  @db.Decimal(22, 4)
+  cumulativeBaseIdr Decimal  @default(0) @db.Decimal(22, 4)
+  appliedRate       Decimal  @db.Decimal(8, 4)
+  whtAmountIdr      Decimal  @db.Decimal(22, 4)
+  isLocked          Boolean  @default(false)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, fiscalYear, fiscalPeriod])
+  @@map("Tax_Withholding")
+}
+
+model FakturPajakDistribution {
+  id              String    @id @default(cuid())
+  companyCode     String    @map("Coy") @db.VarChar(10)
+  customerCode    String    @db.VarChar(40)
+  fakturNumber    String    @db.VarChar(40)
+  invoiceNo       String    @db.VarChar(60)
+  recipientEmails String    @db.NVarChar(500)
+  sentStatus      String    @default("PENDING") @db.VarChar(20)
+  sentAt          DateTime?
+  errorMessage    String?   @db.NVarChar(500)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@map("ST_Faktur_Pajak")
+}
+
+// ============================================================================
+// PHASE 4–6: SUPPLY CHAIN, COSTING, ASSETS, REPORTS & MARITIME OPERATIONS
+// ============================================================================
+
+model MovementType {
+  id           String  @id @default(cuid())
+  code         String  @unique @db.VarChar(20)
+  name         String  @db.NVarChar(150)
+  direction    String  @db.VarChar(20)
+  isCancel     Boolean @default(false)
+  glSettingKey String? @db.VarChar(60)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@map("_MVT")
+}
+
+model ProjectMaster {
+  id            String  @id @default(cuid())
+  companyCode   String  @map("Coy") @db.VarChar(10)
+  projectNo     String  @db.VarChar(60)
+  name          String  @db.NVarChar(180)
+  projectType   String  @default("CAPEX") @db.VarChar(30)
+  businessArea  String  @db.VarChar(20)
+  budget        Decimal @default(0) @db.Decimal(22, 4)
+  budgetTemp    Decimal @default(0) @db.Decimal(22, 4)
+  committedAmt  Decimal @default(0) @db.Decimal(22, 4)
+  actualAmt     Decimal @default(0) @db.Decimal(22, 4)
+  autoTolerance Decimal @default(0) @db.Decimal(8, 4)
+  wbsJson       String? @db.NVarChar(Max)
+  status        String  @default("DRAFT") @db.VarChar(20)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, projectNo])
+  @@map("Project_Master")
+}
+
+model SupplyChainDoc {
+  id             String   @id @default(cuid())
+  companyCode    String   @map("Coy") @db.VarChar(10)
+  docCategory    String   @db.VarChar(20)
+  docNo          String   @db.VarChar(80)
+  docDate        DateTime
+  vendorCode     String?  @db.VarChar(40)
+  businessArea   String?  @db.VarChar(20)
+  plantCode      String?  @db.VarChar(20)
+  slocCode       String?  @db.VarChar(20)
+  currencyCode   String   @default("IDR") @db.VarChar(10)
+  fxRateLocal    Decimal  @default(1) @db.Decimal(18, 8)
+  totalAmountDoc Decimal  @default(0) @db.Decimal(22, 4)
+  status         String   @default("DRAFT") @db.VarChar(20)
+  parentDocId    String?  @db.VarChar(64)
+  projectId      String?  @db.VarChar(64)
+  linesJson      String   @default("[]") @db.NVarChar(Max)
+  metaJson       String?  @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, docCategory, docNo])
+  @@index([companyCode, docCategory, status])
+  @@map("ST_PO")
+}
+
+model MaterialDoc {
+  id             String   @id @default(cuid())
+  companyCode    String   @map("Coy") @db.VarChar(10)
+  docNo          String   @db.VarChar(80)
+  postingDate    DateTime
+  mvtCode        String   @db.VarChar(20)
+  businessArea   String   @db.VarChar(20)
+  plantCode      String   @db.VarChar(20)
+  slocCode       String   @db.VarChar(20)
+  materialCode   String   @db.VarChar(60)
+  qty            Decimal  @db.Decimal(18, 4)
+  unitPrice      Decimal  @db.Decimal(22, 4)
+  totalValue     Decimal  @db.Decimal(22, 4)
+  batchNo        String?  @db.VarChar(40)
+  sourceDocNo    String?  @db.VarChar(80)
+  journalEntryId String?  @db.VarChar(64)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, postingDate, materialCode])
+  @@map("Material_Doc")
+}
+
+model WeighbridgeTransaction {
+  id            String   @id @default(cuid())
+  companyCode   String   @map("Coy") @db.VarChar(10)
+  ticketNo      String   @unique @db.VarChar(60)
+  doNo          String   @db.VarChar(60)
+  vehicleNo     String   @db.VarChar(30)
+  grossWeightKg Decimal  @db.Decimal(18, 4)
+  tareWeightKg  Decimal  @db.Decimal(18, 4)
+  netWeightKg   Decimal  @db.Decimal(18, 4)
+  weighedAt     DateTime
+  terminalId    String   @db.VarChar(40)
+  status        String   @default("RECEIVED") @db.VarChar(20)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@map("WB_TRANSACTION")
+}
+
+model Invoice {
+  id             String   @id @default(cuid())
+  companyCode    String   @map("Coy") @db.VarChar(10)
+  invoiceNo      String   @db.VarChar(80)
+  invoiceType    String   @db.VarChar(20)
+  sourceSystem   String   @default("IDSYS") @db.VarChar(20)
+  vendorCode     String   @db.VarChar(40)
+  invoiceDate    DateTime
+  dueDate        DateTime
+  currencyCode   String   @default("IDR") @db.VarChar(10)
+  fxRateLocal    Decimal  @default(1) @db.Decimal(18, 8)
+  subtotalDoc    Decimal  @db.Decimal(22, 4)
+  vatDoc         Decimal  @default(0) @db.Decimal(22, 4)
+  whtDoc         Decimal  @default(0) @db.Decimal(22, 4)
+  grandTotalDoc  Decimal  @db.Decimal(22, 4)
+  status         String   @default("POSTED") @db.VarChar(20)
+  linesJson      String   @default("[]") @db.NVarChar(Max)
+  journalEntryId String?  @db.VarChar(64)
+  taxInvoiceId   String?  @db.VarChar(64)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, invoiceNo])
+  @@map("ST_Invoice")
+}
+
+model PaymentVoucher {
+  id             String   @id @default(cuid())
+  companyCode    String   @map("Coy") @db.VarChar(10)
+  voucherNo      String   @db.VarChar(80)
+  voucherType    String   @db.VarChar(10)
+  vendorCode     String   @db.VarChar(40)
+  voucherDate    DateTime
+  currencyCode   String   @default("IDR") @db.VarChar(10)
+  totalAmountDoc Decimal  @db.Decimal(22, 4)
+  creatorUserId  String   @db.VarChar(64)
+  checkerUserId  String?  @db.VarChar(64)
+  status         String   @default("DRAFT") @db.VarChar(20)
+  bankTemplate   String?  @db.VarChar(40)
+  linesJson      String   @default("[]") @db.NVarChar(Max)
+  journalEntryId String?  @db.VarChar(64)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, voucherNo])
+  @@map("ST_Voucher")
+}
+
+model MaterialDocMovement {
+  id                String  @id @default(cuid())
+  companyCode       String  @map("Coy") @db.VarChar(10)
+  fiscalYear        Int
+  fiscalPeriod      Int
+  businessArea      String  @db.VarChar(20)
+  plantCode         String  @db.VarChar(20)
+  materialCode      String  @db.VarChar(60)
+  movementCategory  String  @db.VarChar(30)
+  qty               Decimal @db.Decimal(18, 4)
+  unitCost          Decimal @db.Decimal(22, 6)
+  totalValue        Decimal @db.Decimal(22, 4)
+  usedFallbackPrice String  @default("NONE") @db.VarChar(20)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, fiscalYear, fiscalPeriod, materialCode])
+  @@map("Material_Doc_Movement")
+}
+
+model AssetRegister {
+  id                   String   @id @default(cuid())
+  companyCode          String   @map("Coy") @db.VarChar(10)
+  assetNo              String   @db.VarChar(60)
+  name                 String   @db.NVarChar(180)
+  assetClassCode       String   @db.VarChar(30)
+  projectId            String?  @db.VarChar(64)
+  acqDate              DateTime
+  acqCost              Decimal  @db.Decimal(22, 4)
+  commercialMethod     String   @default("SL") @db.VarChar(10)
+  commercialLifeMonths Int      @default(48)
+  fiscalMethod         String   @default("DDB") @db.VarChar(10)
+  fiscalLifeMonths     Int      @default(48)
+  nbvCommercial        Decimal  @db.Decimal(22, 4)
+  nbvFiscal            Decimal  @db.Decimal(22, 4)
+  status               String   @default("ACTIVE") @db.VarChar(20)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, assetNo])
+  @@map("AssetRegister")
+}
+
+model LoanTransaction {
+  id                String   @id @default(cuid())
+  companyCode       String   @map("Coy") @db.VarChar(10)
+  loanNo            String   @db.VarChar(60)
+  lenderVendorCode  String   @db.VarChar(40)
+  currencyCode      String   @default("IDR") @db.VarChar(10)
+  principal         Decimal  @db.Decimal(22, 4)
+  annualRatePercent Decimal  @db.Decimal(10, 6)
+  startDate         DateTime
+  maturityDate      DateTime
+  status            String   @default("ACTIVE") @db.VarChar(20)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, loanNo])
+  @@map("Loan_Transaction")
+}
+
+model ReportDefinition {
+  id          String  @id @default(cuid())
+  reportKey   String  @unique @db.VarChar(60)
+  titleEn     String  @db.NVarChar(150)
+  titleId     String  @db.NVarChar(150)
+  category    String  @db.VarChar(20)
+  description String? @db.NVarChar(255)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  permissions GroupReportPermission[]
+
+  @@map("Reports")
+}
+
+model GroupReportPermission {
+  id        String  @id @default(cuid())
+  groupId   String
+  reportId  String
+  canView   Boolean @default(true)
+  canExport Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  group  Group            @relation(fields: [groupId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  report ReportDefinition @relation(fields: [reportId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([groupId, reportId])
+  @@map("GroupReports")
+}
+
+model ReportFilterTemplate {
+  id          String  @id @default(cuid())
+  userId      String
+  companyCode String  @map("Coy") @db.VarChar(10)
+  reportKey   String  @db.VarChar(60)
+  name        String  @db.NVarChar(120)
+  filtersJson String  @db.NVarChar(Max)
+  isShared    Boolean @default(false)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@map("Filter_Template")
+}
+
+model BackgroundJob {
+  id           String  @id @default(cuid())
+  companyCode  String  @map("Coy") @db.VarChar(10)
+  queue        String  @db.VarChar(40)
+  jobType      String  @db.VarChar(40)
+  label        String  @db.NVarChar(255)
+  state        String  @default("queued") @db.VarChar(20)
+  progress     Int     @default(0)
+  stage        String? @db.NVarChar(255)
+  resultJson   String? @db.NVarChar(Max)
+  errorMessage String? @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([companyCode, state])
+  @@map("Background_Jobs")
+}
+
+model Vessel {
+  id          String  @id @default(cuid())
+  companyCode String  @map("Coy") @db.VarChar(10)
+  code        String  @db.VarChar(40)
+  name        String  @db.NVarChar(150)
+  imoNo       String? @db.VarChar(30)
+  vesselClass String? @db.VarChar(40)
+  vesselType  String? @db.VarChar(40)
+  loa         Decimal @default(0) @db.Decimal(12, 2)
+  grt         Decimal @default(0) @db.Decimal(12, 2)
+  isActive    Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, code])
+  @@map("_Vessel")
+}
+
+model AgencyEdp {
+  id                String   @id @default(cuid())
+  companyCode       String   @map("Coy") @db.VarChar(10)
+  edpNo             String   @db.VarChar(60)
+  vesselCode        String   @db.VarChar(40)
+  portCode          String   @db.VarChar(30)
+  callDate          DateTime
+  loa               Decimal  @db.Decimal(12, 2)
+  grt               Decimal  @db.Decimal(12, 2)
+  status            String   @default("QUOTATION") @db.VarChar(30)
+  estimatedTotalIdr Decimal  @default(0) @db.Decimal(22, 4)
+  dpAmountIdr       Decimal  @default(0) @db.Decimal(22, 4)
+  expensesJson      String   @default("[]") @db.NVarChar(Max)
+  kwitansiNo        String?  @db.VarChar(60)
+  invoiceId         String?  @db.VarChar(64)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, edpNo])
+  @@map("Agency_EDP")
+}
+
+model CharteringContract {
+  id               String   @id @default(cuid())
+  companyCode      String   @map("Coy") @db.VarChar(10)
+  contractNo       String   @db.VarChar(60)
+  mode             String   @db.VarChar(30)
+  vesselCode       String   @db.VarChar(40)
+  chartererCode    String   @db.VarChar(40)
+  laycanDate       DateTime
+  freightAmountDoc Decimal  @db.Decimal(22, 4)
+  currencyCode     String   @default("IDR") @db.VarChar(10)
+  vatRule          String   @default("NORMAL") @db.VarChar(30)
+  linkedSsoId      String?  @db.VarChar(64)
+  linkedSpoId      String?  @db.VarChar(64)
+  status           String   @default("DRAFT") @db.VarChar(20)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, contractNo])
+  @@map("Chartering")
+}
+
+model ShipRepairProject {
+  id                 String  @id @default(cuid())
+  companyCode        String  @map("Coy") @db.VarChar(10)
+  repairNo           String  @db.VarChar(60)
+  vesselCode         String  @db.VarChar(40)
+  dockType           String  @default("DOCKING") @db.VarChar(20)
+  linkedProjectId    String? @db.VarChar(64)
+  status             String  @default("ESTIMATION") @db.VarChar(30)
+  estimatedCostIdr   Decimal @default(0) @db.Decimal(22, 4)
+  commercialPriceIdr Decimal @default(0) @db.Decimal(22, 4)
+  marginPercent      Decimal @default(0) @db.Decimal(8, 2)
+  wbsLinesJson       String  @default("[]") @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, repairNo])
+  @@map("SHY_Repair")
+}
+
+model CrewProfile {
+  id               String    @id @default(cuid())
+  companyCode      String    @map("Coy") @db.VarChar(10)
+  crewCode         String    @db.VarChar(40)
+  fullName         String    @db.NVarChar(150)
+  rank             String    @db.VarChar(60)
+  vesselCode       String?   @db.VarChar(40)
+  manningAgency    String?   @db.NVarChar(120)
+  contractStart    DateTime?
+  contractEnd      DateTime?
+  hrSyncStatus     String    @default("NEW") @db.VarChar(20)
+  hrIdempotencyKey String?   @db.VarChar(120)
+  attachmentsJson  String?   @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@unique([companyCode, crewCode])
+  @@map("CREW")
+}
+
+model SyncLog {
+  id               String  @id @default(cuid())
+  companyCode      String  @map("Coy") @db.VarChar(10)
+  connector        String  @db.VarChar(30)
+  domain           String  @db.VarChar(60)
+  recordsProcessed Int     @default(0)
+  recordsFailed    Int     @default(0)
+  status           String  @default("SUCCESS") @db.VarChar(20)
+  errorSummary     String? @db.NVarChar(Max)
+
+  createdAt DateTime  @default(now())
+  createdBy String    @default("SYSTEM") @db.VarChar(60)
+  updatedAt DateTime  @updatedAt
+  updatedBy String    @default("SYSTEM") @db.VarChar(60)
+  isDeleted Boolean   @default(false)
+  deletedAt DateTime?
+  deletedBy String?   @db.VarChar(60)
+
+  @@index([connector, createdAt])
+  @@map("Sync_Log")
+}

@@ -1,0 +1,26 @@
+{
+  "app": {
+    "title": "IDSYS Enterprise ERP",
+    "subtitle": "Akuntansi, Perpajakan Indonesia, Rantai Pasok & Operasional Maritim",
+    "tcodePlaceholder": "Loncat ke T-Code atau modul (Ctrl+K)...",
+    "allCompanies": "Semua Perusahaan Terotorisasi",
+    "logout": "Keluar",
+    "lightMode": "Terang",
+    "darkMode": "Gelap"
+  },
+  "login": {
+    "heading": "Masuk ke IDSYS",
+    "subheading": "Autentikasi Active Directory / Akun Lokal",
+    "username": "Nama Pengguna",
+    "password": "Kata Sandi",
+    "submit": "Masuk",
+    "signingIn": "Memverifikasi..."
+  },
+  "dashboard": {
+    "title": "Pusat Kendali Keuangan & Operasional",
+    "pendingApprovals": "Persetujuan Tertunda",
+    "activeJobs": "Proses Batch",
+    "taxAlerts": "Peringatan NSFP (>=75%)",
+    "openPeriods": "Periode Posting Aktif"
+  }
+}

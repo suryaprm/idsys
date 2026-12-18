@@ -1,0 +1,26 @@
+{
+  "app": {
+    "title": "IDSYS Enterprise ERP",
+    "subtitle": "Accounting, Indonesian Tax, Supply Chain & Maritime Operations",
+    "tcodePlaceholder": "Jump to T-Code or module (Ctrl+K)...",
+    "allCompanies": "All Authorized Companies",
+    "logout": "Sign Out",
+    "lightMode": "Light",
+    "darkMode": "Dark"
+  },
+  "login": {
+    "heading": "Sign in to IDSYS",
+    "subheading": "Active Directory / Local Account Authentication",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign In",
+    "signingIn": "Authenticating..."
+  },
+  "dashboard": {
+    "title": "Operations & Finance Command Center",
+    "pendingApprovals": "Pending Approvals",
+    "activeJobs": "Batch Jobs",
+    "taxAlerts": "Tax NSFP Alerts (>=75%)",
+    "openPeriods": "Open Posting Periods"
+  }
+}
